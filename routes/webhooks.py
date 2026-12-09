@@ -48,18 +48,31 @@ def _resolve_product_type(merchant_ref: str) -> str | None:
         return "coin"
     if edge.rest_select_one("donations", {"merchant_ref": merchant_ref}):
         return "donation"
+    # Koin Pancing (Zenime Town, merchant_ref "ZTC-...") -- dicek PALING AKHIR
+    # supaya alur premium/coin/donasi di atas tidak berubah sama sekali.
+    if edge.rest_select_one("town_coin_claims", {"merchant_ref": merchant_ref}):
+        return "towncoin"
     return None
 
 
 _TABLE_BY_PRODUCT_TYPE = {
     "coin": "coin_claims",
     "donation": "donations",
+    "towncoin": "town_coin_claims",
 }
 
 _PAID_RPC_BY_PRODUCT_TYPE = {
     "coin": "mark_coin_claim_paid",
     "donation": "mark_donation_paid",
+    "towncoin": "town_coin_claim_paid",
 }
+
+
+def _paid_payload(product_type: str, merchant_ref: str, trx_id: str) -> dict:
+    """town_coin_claim_paid cuma punya 1 parameter (p_merchant_ref); RPC lain tetap 2 parameter seperti sebelumnya."""
+    if product_type == "towncoin":
+        return {"p_merchant_ref": merchant_ref}
+    return {"p_merchant_ref": merchant_ref, "p_trx_id": trx_id}
 
 
 @webhook_bp.route("/webhooks/aulaa", methods=["POST"])
@@ -99,7 +112,7 @@ def aulaa_webhook():
             # Idempotent di sisi RPC -- aman dipanggil dobel kalau Aulaa retry
             # webhook buat trx yang sama (sampai 4x total: awal + 3 retry).
             rpc_name = _PAID_RPC_BY_PRODUCT_TYPE.get(product_type, "mark_premium_claim_paid")
-            edge.rest_rpc(rpc_name, {"p_merchant_ref": merchant_ref, "p_trx_id": merchant_ref})
+            edge.rest_rpc(rpc_name, _paid_payload(product_type, merchant_ref, merchant_ref))
 
         elif status_text in ("expired", "cancelled", "failed"):
             # jangan overwrite kalau row udah "paid" duluan
@@ -178,7 +191,7 @@ def dayy_webhook():
     rpc_name = _PAID_RPC_BY_PRODUCT_TYPE.get(product_type, "mark_premium_claim_paid")
     try:
         # Idempotent di sisi RPC -- aman kalau paygate kirim ulang (callback-retry).
-        edge.rest_rpc(rpc_name, {"p_merchant_ref": merchant_ref, "p_trx_id": str(data.get("id") or merchant_ref)})
+        edge.rest_rpc(rpc_name, _paid_payload(product_type, merchant_ref, str(data.get("id") or merchant_ref)))
     except edge.UpstreamError as exc:
         return jsonify({"received": False, "error": str(exc)}), 500
 
