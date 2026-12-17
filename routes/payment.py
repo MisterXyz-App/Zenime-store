@@ -276,6 +276,37 @@ def check_status(reference_id):
     })
 
 
+@payment_bp.route("/api/payment/detail/<reference_id>", methods=["GET"])
+def payment_detail(reference_id):
+    """Detail tagihan dalam bentuk JSON (untuk halaman bayar di dalam app).
+
+    Isinya SAMA dengan yang sudah ditampilkan halaman publik
+    /pembayaran/<reference_id> (QR / link checkout Aulaa, nominal, status),
+    jadi tidak membuka data baru. Juga dipakai untuk klaim manual (tabel sama).
+    """
+    try:
+        data = edge.check_status(reference_id)
+    except edge.InvoiceNotFoundError:
+        return jsonify({"ok": False, "message": "Transaksi tidak ditemukan."}), 404
+    except edge.UpstreamError:
+        return jsonify({"ok": False, "message": "Gagal memuat detail pembayaran."}), 502
+
+    response = jsonify({
+        "ok": True,
+        "reference_id": data.get("reference_id", reference_id),
+        "status": (data.get("status") or "pending").lower(),
+        "amount": data.get("amount", 0),
+        "package_label": data.get("package_label"),
+        "qr_image": data.get("qr_image"),
+        "checkout_url": data.get("checkout_url"),
+        "created_at": data.get("created_at"),
+        "expires_at": data.get("expires_at"),
+        "manual_qris_url": url_for("static", filename="img/qris-manual.png", _external=True),
+    })
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 # ---------------------------------------------------------------------------
 # ZCoin — top up (pola sama persis dengan checkout Premium di atas)
 # ---------------------------------------------------------------------------
