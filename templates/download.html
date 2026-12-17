@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% set play_url = "https://play.google.com/store/apps/details?id=com.aistudio.zenime.app" %}
+{% set web_url = "https://zenime-web.my.id/" %}
 
 {% block title %}Unduh Zenime di Google Play{% endblock %}
 {% block description %}Pasang aplikasi streaming anime Zenime untuk Android langsung dari Google Play. Aman, resmi, dan update otomatis.{% endblock %}
@@ -33,7 +34,7 @@
             </svg>
             <span class="ps-badge__text"><small>DAPATKAN DI</small>Google Play</span>
           </a>
-          <a href="#cara-pasang" class="btn btn-secondary btn-lg">Cara pasang</a>
+          <a href="{{ web_url }}" target="_blank" rel="noopener" class="btn btn-secondary btn-lg ps-webbtn"><i class="fa-solid fa-globe" aria-hidden="true"></i> Buka versi web</a>
         </div>
 
         <ul class="ps-trust">
@@ -125,6 +126,34 @@
   </div>
 </section>
 
+<section class="section" id="versi-web">
+  <div class="container">
+    <div class="ps-web">
+      <div class="ps-web__copy">
+        <span class="ps-eyebrow"><i class="fa-solid fa-globe" aria-hidden="true"></i> Zenime Web</span>
+        <h2>Nonton dari browser, tanpa instal.</h2>
+        <p>Pakai laptop, PC, tablet, atau iPhone? Buka Zenime versi web langsung dari browser favoritmu. Cukup buka link, pilih anime, langsung nonton.</p>
+        <ul class="ps-web__list">
+          <li><i class="fa-solid fa-laptop" aria-hidden="true"></i> Jalan di laptop, PC, tablet &amp; iPhone</li>
+          <li><i class="fa-solid fa-bolt" aria-hidden="true"></i> Tanpa unduh, tanpa instal</li>
+          <li><i class="fa-solid fa-display" aria-hidden="true"></i> Nyaman di layar besar</li>
+        </ul>
+        <a href="{{ web_url }}" target="_blank" rel="noopener" class="btn btn-primary btn-lg">
+          Buka zenime-web.my.id <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+        </a>
+      </div>
+
+      <a class="ps-browser" href="{{ web_url }}" target="_blank" rel="noopener" aria-label="Buka Zenime versi web">
+        <div class="ps-browser__bar" aria-hidden="true">
+          <span class="ps-browser__dots"><i></i><i></i><i></i></span>
+          <span class="ps-browser__url"><i class="fa-solid fa-lock"></i> zenime-web.my.id</span>
+        </div>
+        <img class="ps-browser__shot" src="{{ url_for('static', filename='img/web-preview.webp') }}" width="1280" height="671" loading="lazy" alt="Tampilan beranda Zenime versi web" />
+      </a>
+    </div>
+  </div>
+</section>
+
 <section class="section section--tint" id="faq-unduh">
   <div class="container split">
     <div class="split__head">
@@ -155,7 +184,7 @@
       <img src="{{ url_for('static', filename='img/zenime-icon-256.png') }}" width="72" height="72" alt="" />
       <div class="ps-cta__copy">
         <h2>Siap nonton?</h2>
-        <p>Pasang Zenime dari Google Play sekarang.</p>
+        <p>Pasang dari Google Play, atau <a href="{{ web_url }}" target="_blank" rel="noopener" class="ps-cta__link">buka versi web</a>.</p>
       </div>
       <a href="{{ play_url }}" target="_blank" rel="noopener" class="ps-badge" aria-label="Dapatkan Zenime di Google Play">
         <svg class="ps-badge__logo" viewBox="0 0 24 26" aria-hidden="true">
@@ -215,12 +244,37 @@
   .ps-cta__copy { flex: 1; min-width: 200px; }
   .ps-cta h2 { margin: 0 0 4px; color: #fff; }
   .ps-cta p { margin: 0; color: #cfc9ef; }
+  .ps-cta__link { color: #fff; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+  .ps-webbtn i { margin-right: 6px; }
+  .ps-web { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 48px; align-items: center; }
+  .ps-web__copy h2 { margin: 0 0 12px; }
+  .ps-web__copy > p { color: var(--text-secondary); margin: 0 0 20px; max-width: 46ch; }
+  .ps-web__copy .ps-eyebrow i { color: var(--accent-2); }
+  .ps-web__list { list-style: none; padding: 0; margin: 0 0 26px; display: flex; flex-direction: column; gap: 10px; }
+  .ps-web__list li { display: flex; align-items: center; gap: 10px; color: var(--text-primary); font-weight: 500; }
+  .ps-web__list i { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; background: var(--accent-dim); color: var(--accent-bright); font-size: 14px; }
+  .ps-web .btn i { margin-left: 8px; font-size: .85em; }
+  .ps-browser { display: block; border-radius: 18px; overflow: hidden; background: var(--bg-surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow-float); text-decoration: none; transition: transform .3s var(--ease-out); }
+  .ps-browser:hover { transform: translateY(-4px); }
+  .ps-browser:focus-visible { outline: none; box-shadow: var(--ring); }
+  .ps-browser__bar { display: flex; align-items: center; gap: 14px; padding: 12px 16px; background: var(--bg-surface-3); border-bottom: 1px solid var(--border-subtle); }
+  .ps-browser__dots { display: flex; gap: 6px; }
+  .ps-browser__dots i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; }
+  .ps-browser__dots i:nth-child(2) { background: #febc2e; }
+  .ps-browser__dots i:nth-child(3) { background: #28c840; }
+  .ps-browser__url { flex: 1; max-width: 300px; margin: 0 auto; text-align: center; padding: 6px 12px; border-radius: 8px; background: var(--bg-base); color: var(--text-secondary); font-size: 13px; }
+  .ps-browser__url i { color: var(--success); font-size: 11px; margin-right: 6px; }
+  .ps-browser__shot { display: block; width: 100%; height: auto; }
+  @media (max-width: 900px) {
+    .ps-web { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  }
   @media (max-width: 900px) {
     .ps-steps { grid-template-columns: minmax(0, 1fr); }
     .ps-float--top { left: 0; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .ps-badge { transition: none; }
+    .ps-badge, .ps-browser { transition: none; }
+    .ps-browser:hover { transform: none; }
     .ps-badge:hover { transform: none; }
   }
 </style>
