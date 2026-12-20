@@ -196,3 +196,25 @@ def dayy_webhook():
         return jsonify({"received": False, "error": str(exc)}), 500
 
     return jsonify({"received": True})
+
+
+@webhook_bp.route("/webhooks/klikqris", methods=["POST"])
+def klikqris_webhook():
+    import hmac, hashlib, os
+    from flask import request, jsonify
+
+    data = request.get_json(silent=True) or {}
+    api_key = os.environ.get("KLIKQRIS_API_KEY", "")
+    id_merchant = os.environ.get("KLIKQRIS_ID_MERCHANT", "178535064613")
+
+    msg = f"{id_merchant}|{data.get('order_id', '')}|{int(data.get('total_amount', 0) or 0)}"
+    expected = hmac.new(api_key.encode(), msg.encode(), hashlib.sha256).hexdigest()
+
+    if not hmac.compare_digest(expected, str(data.get("signature", ""))):
+        return jsonify(ok=False, error="invalid signature"), 401
+
+    if data.get("status") == "PAID":
+        # TODO: kreditkan Premium/ZCoin (cek order_id & amount, idempotent)
+        pass
+
+    return jsonify(ok=True), 200
