@@ -436,6 +436,8 @@ def create_manual_payment():
             "field": "package_id",
             "message": "Paket yang dipilih tidak valid. Muat ulang halaman.",
         }), 400
+    except edge.ClaimRejectedError as exc:
+        return jsonify({"ok": False, "message": str(exc)}), 429
     except edge.UpstreamError:
         return jsonify({
             "ok": False,
@@ -555,6 +557,8 @@ def create_coin_manual_payment():
             "field": "package_id",
             "message": "Paket ZCoin yang dipilih tidak valid. Muat ulang halaman.",
         }), 400
+    except edge.ClaimRejectedError as exc:
+        return jsonify({"ok": False, "message": str(exc)}), 429
     except edge.UpstreamError:
         return jsonify({
             "ok": False,

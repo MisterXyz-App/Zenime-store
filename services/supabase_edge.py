@@ -29,6 +29,11 @@ class InvoiceNotFoundError(Exception):
     """reference_id transaksi tidak ditemukan saat cek status."""
 
 
+class ClaimRejectedError(Exception):
+    """Edge Function menolak klaim dengan alasan yang perlu dibaca user
+    (mis. masih ada pembayaran manual pending, akun diblokir)."""
+
+
 def _edge_function_url(function_name: str) -> str:
     base = current_app.config["SUPABASE_URL"].rstrip("/")
     return f"{base}/functions/v1/{function_name}"
@@ -163,6 +168,8 @@ def _post(function_name: str, payload: dict) -> dict:
             raise AccountNotFoundError(message)
         if error_code == "invalid_package":
             raise InvalidPackageError(message)
+        if error_code in ("too_many_pending", "banned"):
+            raise ClaimRejectedError(message)
 
         raise UpstreamError(message)
 
