@@ -421,6 +421,33 @@ def check_coin_payment_status(reference_id):
     })
 
 
+@payment_bp.route("/api/coin-payment/detail/<reference_id>", methods=["GET"])
+def coin_payment_detail(reference_id):
+    """Detail tagihan ZCoin dalam bentuk JSON (untuk halaman bayar di dalam app).
+    Sama dengan /api/payment/detail, tapi baca tabel coin_claims."""
+    try:
+        data = edge.check_coin_status(reference_id)
+    except edge.InvoiceNotFoundError:
+        return jsonify({"ok": False, "message": "Transaksi tidak ditemukan."}), 404
+    except edge.UpstreamError:
+        return jsonify({"ok": False, "message": "Gagal memuat detail pembayaran."}), 502
+
+    response = jsonify({
+        "ok": True,
+        "reference_id": data.get("reference_id", reference_id),
+        "status": (data.get("status") or "pending").lower(),
+        "amount": data.get("amount", 0),
+        "package_label": data.get("package_label"),
+        "coin_amount": data.get("coin_amount"),
+        "qr_image": data.get("qr_image"),
+        "checkout_url": data.get("checkout_url"),
+        "created_at": data.get("created_at"),
+        "expires_at": data.get("expires_at"),
+    })
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 # ---------------------------------------------------------------------------
 # Pembayaran manual (QRIS pribadi) — untuk pembeli luar negeri yang QRIS
 # Sakurupiah-nya tidak kebaca e-wallet/bank mereka. Verifikasi dilakukan
