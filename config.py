@@ -137,6 +137,9 @@ class Config:
     # 1 = metode "QRIS (BuatQris)" muncul di pilihan pembayaran storefront.
     # 0/kosong = tersembunyi, tapi tetap bisa dites lewat request langsung.
     BUATQRIS_SHOW = _require_bool(os.environ.get("BUATQRIS_SHOW"), default=False)
+    # "buatqris" = semua request QRIS_AULAA dialihkan ke BuatQris (app gak
+    # perlu di-update). Kosong / "aulaa" = pakai Aulaa seperti biasa.
+    QRIS_GATEWAY = os.environ.get("QRIS_GATEWAY", "").strip().lower()
 
     # --- HTTP client ke Edge Function ---------------------------------------
     EDGE_FUNCTION_TIMEOUT_SECONDS = float(os.environ.get("EDGE_FUNCTION_TIMEOUT_SECONDS", "12"))

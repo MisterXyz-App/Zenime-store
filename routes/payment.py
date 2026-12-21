@@ -103,6 +103,15 @@ def _enabled_methods() -> list[dict]:
     ]
 
 
+def _route_gateway(method: str) -> str:
+    """Kalau env QRIS_GATEWAY=buatqris, semua request QRIS Aulaa (termasuk dari
+    app yang kodenya masih kirim QRIS_AULAA) dialihkan ke BuatQris -- tanpa
+    perlu update app. Kosong/aulaa = perilaku lama."""
+    if method == "QRIS_AULAA" and current_app.config.get("QRIS_GATEWAY") == "buatqris":
+        return "QRIS_BUATQRIS"
+    return method
+
+
 def _method_disabled_response():
     return jsonify({
         "ok": False,
@@ -227,6 +236,8 @@ def create_payment():
             "message": "Pilih metode pembayaran yang tersedia.",
         }), 400
 
+    method = _route_gateway(method)
+
     if not remote_config.is_payment_enabled(METHOD_TOGGLE.get(method, "auto")):
         return _method_disabled_response()
 
@@ -348,6 +359,8 @@ def create_coin_payment():
             "field": "method",
             "message": "Pilih metode pembayaran yang tersedia.",
         }), 400
+
+    method = _route_gateway(method)
 
     if not remote_config.is_payment_enabled(METHOD_TOGGLE.get(method, "auto")):
         return _method_disabled_response()
