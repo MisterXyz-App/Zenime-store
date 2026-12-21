@@ -212,6 +212,7 @@ def pembayaran(reference_id):
                 "package_label": data.get("package_label", "—"),
                 "zenime_code": data.get("zenime_code", "—"),
                 "method_label": method_label,
+                "unique_code_note": metode in ("QRIS_DAYY", "QRIS_BUATQRIS"),
                 "created_at": _fmt_dt(data.get("created_at")),
                 "expires_at": _fmt_dt(data.get("expires_at")),
             },
@@ -225,6 +226,7 @@ def pembayaran(reference_id):
         "package_label": data.get("package_label", "—"),
         "zenime_code": data.get("zenime_code", "—"),
         "method_label": method_label,
+                "unique_code_note": metode in ("QRIS_DAYY", "QRIS_BUATQRIS"),
         "created_at": _fmt_dt(data.get("created_at")),
         "expires_at": _fmt_dt(data.get("expires_at")),
     }
@@ -252,6 +254,7 @@ def coin_pembayaran(reference_id):
         "coin_amount": data.get("coin_amount", 0),
         "zenime_code": data.get("zenime_code", "—"),
         "method_label": method_label,
+                "unique_code_note": metode in ("QRIS_DAYY", "QRIS_BUATQRIS"),
         "created_at": _fmt_dt(data.get("created_at")),
         "expires_at": _fmt_dt(data.get("expires_at")),
     }

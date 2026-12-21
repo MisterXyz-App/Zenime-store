@@ -122,6 +122,22 @@ class Config:
     # Password buat masuk /admin -- ganti lewat env var, JANGAN pakai default ini di production.
     ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 
+    # --- BuatQris (QRIS otomatis, dipanggil langsung dari Flask) ------------
+    # Ambil dari dasbor BuatQris > Open API. JANGAN di-hardcode.
+    BUATQRIS_API_URL = os.environ.get("BUATQRIS_API_URL", "https://api.buatqris.site")
+    BUATQRIS_ACCOUNT_ID = os.environ.get("BUATQRIS_ACCOUNT_ID", "")
+    BUATQRIS_SECRET_TOKEN = os.environ.get("BUATQRIS_SECRET_TOKEN", "")
+    BUATQRIS_SIGNING_SECRET = os.environ.get("BUATQRIS_SIGNING_SECRET", "")
+    BUATQRIS_CALLBACK_URL = os.environ.get(
+        "BUATQRIS_CALLBACK_URL", "https://www.zenime.biz.id/webhooks/buatqris"
+    )
+    # 1 = semua tagihan BuatQris dibuat sebagai SANDBOX (test=1) dan webhook
+    # sandbox diterima. 0/kosong = live; webhook is_test=true DIABAIKAN.
+    BUATQRIS_TEST_MODE = _require_bool(os.environ.get("BUATQRIS_TEST_MODE"), default=False)
+    # 1 = metode "QRIS (BuatQris)" muncul di pilihan pembayaran storefront.
+    # 0/kosong = tersembunyi, tapi tetap bisa dites lewat request langsung.
+    BUATQRIS_SHOW = _require_bool(os.environ.get("BUATQRIS_SHOW"), default=False)
+
     # --- HTTP client ke Edge Function ---------------------------------------
     EDGE_FUNCTION_TIMEOUT_SECONDS = float(os.environ.get("EDGE_FUNCTION_TIMEOUT_SECONDS", "12"))
 
@@ -194,6 +210,7 @@ class Config:
     #   PAYMENT_DAYY_PARAM_NAME  -> metode "QRIS Dayy" (paygate pribadi)
     PAYMENT_AULAA_PARAM_NAME = os.environ.get("PAYMENT_AULAA_PARAM_NAME", "payment_aulaa_enabled")
     PAYMENT_DAYY_PARAM_NAME = os.environ.get("PAYMENT_DAYY_PARAM_NAME", "payment_dayy_enabled")
+    PAYMENT_BUATQRIS_PARAM_NAME = os.environ.get("PAYMENT_BUATQRIS_PARAM_NAME", "payment_buatqris_enabled")
 
     # Berapa detik hasil fetch Remote Config disimpan di memory sebelum
     # fetch ulang -- biar gak nembak Firebase di setiap request. Karena

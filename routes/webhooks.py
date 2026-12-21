@@ -226,27 +226,86 @@ def buatqris_verify():
     return Response("", mimetype="text/plain")
 
 
+# ---------------------------------------------------------------------------
+# BuatQris
+#
+# Header X-BuatQris-Signature = "sha256=" + HMAC-SHA256(raw body, signing
+# secret). Klaim dicari lewat kolom trx_id (= transaction_id BuatQris, diisi
+# services/supabase_edge.py create_buatqris_invoice).
+# ---------------------------------------------------------------------------
+
+_BUATQRIS_TABLES = (("premium_claims", "premium"), ("coin_claims", "coin"))
+
+
+def _find_buatqris_claim(transaction_id: str):
+    for table, product_type in _BUATQRIS_TABLES:
+        row = edge.rest_select_one(
+            table, {"trx_id": transaction_id}, select="id,merchant_ref,amount,status"
+        )
+        if row:
+            return table, product_type, row
+    return None, None, None
+
+
 @webhook_bp.route("/webhooks/buatqris", methods=["POST"])
 def buatqris_webhook():
-    import hmac, hashlib, os
-    from flask import request, jsonify
-
-    secret = os.environ.get("BUATQRIS_SIGNING_SECRET", "")
-    body = request.get_data()
-    calc = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    secret = current_app.config.get("BUATQRIS_SIGNING_SECRET", "")
+    raw_body = request.get_data()
+    calc = "sha256=" + hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
     sig = request.headers.get("X-BuatQris-Signature", "")
 
     if not secret or not hmac.compare_digest(calc, sig):
         return jsonify(ok=False, error="invalid signature"), 401
 
-    data = request.get_json(silent=True) or {}
-    event = data.get("event")
+    try:
+        data = json.loads(raw_body)
+    except ValueError:
+        return jsonify(ok=False, error="invalid json"), 400
 
-    if event == "payment.success":
-        # TODO: cocokkan transaction_id & total_amount, kreditkan (idempotent)
-        pass
-    elif event in ("payment.expired", "payment.failed"):
-        # TODO: tandai tagihan gagal/expired
-        pass
+    logger.info("buatqris webhook diterima: %s", data)
+    event = str(data.get("event") or "")
+    transaction_id = str(data.get("transaction_id") or "").strip()
+
+    if not event.startswith("payment.") or not transaction_id:
+        return jsonify(ok=True, ignored=event or "no event")
+
+    # Transaksi sandbox gak boleh ngredit beneran, kecuali lagi mode tes.
+    if data.get("is_test") and not current_app.config.get("BUATQRIS_TEST_MODE"):
+        logger.info("webhook sandbox diabaikan (BUATQRIS_TEST_MODE mati): %s", transaction_id)
+        return jsonify(ok=True, ignored="sandbox")
+
+    try:
+        table, product_type, claim = _find_buatqris_claim(transaction_id)
+    except edge.UpstreamError as exc:
+        return jsonify(ok=False, error=str(exc)), 500
+
+    if not claim:
+        # Bukan transaksi dari store ini (mis. tes manual) -- balas 200 biar gak di-retry.
+        logger.info("transaction_id BuatQris tidak dikenal: %s", transaction_id)
+        return jsonify(ok=True, ignored="unknown transaction")
+
+    try:
+        if event == "payment.success":
+            claim_amount = int(claim.get("amount") or 0)
+            paid_total = int(data.get("total_amount") or 0)
+            paid_base = int(data.get("amount") or 0)
+            # amount klaim = total_amount (kalau update amount berhasil) atau
+            # nominal dasar (kalau fallback tanpa amount).
+            if claim_amount not in (paid_total, paid_base):
+                logger.error(
+                    "nominal BuatQris tidak cocok trx=%s klaim=%s total=%s amount=%s",
+                    transaction_id, claim_amount, paid_total, paid_base,
+                )
+                return jsonify(ok=False, error="amount mismatch"), 400
+
+            # Idempotent di sisi RPC -- aman kalau BuatQris kirim ulang.
+            rpc_name = _PAID_RPC_BY_PRODUCT_TYPE.get(product_type, "mark_premium_claim_paid")
+            edge.rest_rpc(rpc_name, _paid_payload(product_type, claim["merchant_ref"], transaction_id))
+
+        elif event in ("payment.expired", "payment.failed"):
+            edge.rest_update(table, {"id": claim["id"], "status": "pending"}, {"status": "expired"})
+
+    except edge.UpstreamError as exc:
+        return jsonify(ok=False, error=str(exc)), 500
 
     return jsonify(ok=True), 200

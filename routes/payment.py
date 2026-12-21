@@ -4,7 +4,7 @@ import threading
 import time
 from functools import wraps
 
-from flask import Blueprint, jsonify, request, url_for
+from flask import Blueprint, current_app, jsonify, request, url_for
 
 from services import firebase_remote_config as remote_config
 from services import supabase_edge as edge
@@ -79,12 +79,18 @@ def _is_allowed_image(raw: bytes) -> bool:
 # PAYMENT_METHODS.
 PAYMENT_METHODS = [
     {"code": "QRIS_AULAA", "label": "QRIS", "group": "QRIS", "note": "Powered by Aulaa"},
+    {"code": "QRIS_BUATQRIS", "label": "QRIS BuatQris", "group": "QRIS", "note": "Powered by BuatQris"},
 ]
+
+# Metode yang disembunyikan dari daftar storefront sampai env BUATQRIS_SHOW=1,
+# tapi tetap diterima /payment/create (buat tes lewat request langsung).
+HIDDEN_UNLESS_FLAG = {"QRIS_BUATQRIS": "BUATQRIS_SHOW"}
 
 # Saklar Remote Config per metode (lihat services/firebase_remote_config.py).
 METHOD_TOGGLE = {
     "QRIS_AULAA": "aulaa",
     "QRIS_DAYY": "dayy",
+    "QRIS_BUATQRIS": "buatqris",
 }
 
 
@@ -92,6 +98,8 @@ def _enabled_methods() -> list[dict]:
     return [
         m for m in PAYMENT_METHODS
         if remote_config.is_payment_enabled(METHOD_TOGGLE.get(m["code"], "auto"))
+        and (m["code"] not in HIDDEN_UNLESS_FLAG
+             or current_app.config.get(HIDDEN_UNLESS_FLAG[m["code"]]))
     ]
 
 

@@ -119,6 +119,30 @@ def rest_rpc(function_name: str, payload: dict) -> None:
         raise UpstreamError(f"RPC {function_name} gagal (HTTP {response.status_code}): {response.text[:200]}")
 
 
+def rest_rpc_rows(function_name: str, payload: dict) -> list:
+    """Sama kayak rest_rpc, tapi balikin hasil JSON (buat RPC yang return rows)."""
+    timeout = current_app.config["EDGE_FUNCTION_TIMEOUT_SECONDS"]
+    try:
+        response = requests.post(
+            _rest_url(f"rpc/{function_name}"), json=payload, headers=_rest_headers(), timeout=timeout
+        )
+    except requests.RequestException as exc:
+        raise UpstreamError(f"Gagal panggil RPC {function_name}: {exc}") from exc
+
+    if response.status_code >= 400:
+        text = response.text[:300]
+        if "ACCOUNT_NOT_FOUND" in text:
+            raise AccountNotFoundError("Kode Zenime tidak ditemukan")
+        if "INVALID_PACKAGE" in text:
+            raise InvalidPackageError("Paket tidak ditemukan atau tidak aktif")
+        raise UpstreamError(f"RPC {function_name} gagal (HTTP {response.status_code}): {text}")
+
+    data = response.json()
+    if isinstance(data, dict):
+        return [data]
+    return data or []
+
+
 def rest_update(table: str, filters: dict, body: dict) -> None:
     """UPDATE baris lewat PostgREST. filters di-AND-kan sebagai eq."""
     params = {}
@@ -296,6 +320,10 @@ def create_invoice(zenime_code: str, package_id: str, method: str = "QRIS") -> d
             raise UpstreamError("Supabase belum dikonfigurasi")
         return _mock_create_invoice(zenime_code, package)
 
+    # Method "QRIS_BUATQRIS" -> BuatQris (dipanggil langsung dari Flask).
+    if method == "QRIS_BUATQRIS":
+        return create_buatqris_invoice(zenime_code, package_id, "premium")
+
     # Method "QRIS_DAYY" -> paygate pribadi (Edge Function dayy-create-invoice).
     if method == "QRIS_DAYY":
         payload = {"zenime_code": zenime_code, "package_id": package_id}
@@ -358,6 +386,9 @@ def create_coin_invoice(zenime_code: str, package_id: str, method: str = "QRIS")
         if not current_app.config["USE_MOCK_DATA_WHEN_UNCONFIGURED"]:
             raise UpstreamError("Supabase belum dikonfigurasi")
         return _mock_create_coin_invoice(zenime_code, package)
+
+    if method == "QRIS_BUATQRIS":
+        return create_buatqris_invoice(zenime_code, package_id, "coin")
 
     if method == "QRIS_DAYY":
         payload = {"zenime_code": zenime_code, "package_id": package_id, "product_type": "coin"}
@@ -727,3 +758,60 @@ def _admin_post(function_name: str, payload: dict) -> dict:
         raise UpstreamError(message)
 
     return response.json()
+
+
+# ---------------------------------------------------------------------------
+# BuatQris -- logic klaim SAMA PERSIS dengan dayy-create-invoice (RPC
+# create_premium_claim / create_coin_claim, tabel premium_claims /
+# coin_claims), cuma gateway-nya BuatQris dan jalannya di Flask, bukan
+# Edge Function. Webhook: routes/webhooks.py buatqris_webhook().
+# ---------------------------------------------------------------------------
+
+def create_buatqris_invoice(zenime_code: str, package_id: str, product_type: str = "premium") -> dict:
+    from services import buatqris  # import lokal biar gak circular
+
+    is_coin = product_type == "coin"
+    rpc_name = "create_coin_claim" if is_coin else "create_premium_claim"
+    table = "coin_claims" if is_coin else "premium_claims"
+
+    rows = rest_rpc_rows(rpc_name, {"p_zenime_code": zenime_code, "p_package_id": package_id})
+    if not rows:
+        raise UpstreamError(f"RPC {rpc_name} tidak mengembalikan klaim")
+    claim = rows[0]
+    claim_id = claim.get("claim_id")
+
+    try:
+        tx = buatqris.create_qris(int(claim["amount"]), str(claim.get("merchant_ref") or claim_id))
+    except buatqris.BuatQrisError as exc:
+        try:
+            rest_update(table, {"id": claim_id}, {"status": "failed"})
+        except UpstreamError:
+            pass
+        raise UpstreamError(str(exc)) from exc
+
+    final_amount = int(tx.get("total_amount") or claim["amount"])
+    qr_image = tx.get("qris_image") or tx.get("qr_url")
+    base = {"qr": qr_image, "trx_id": str(tx["transaction_id"])}
+
+    # Sama kayak QRIS Dayy: coba simpan nominal akhir (termasuk kode unik);
+    # kalau kolom amount menolak, simpan tanpa amount.
+    try:
+        rest_update(table, {"id": claim_id}, {**base, "amount": final_amount})
+    except UpstreamError:
+        rest_update(table, {"id": claim_id}, base)
+
+    result = {
+        "reference_id": claim_id,
+        "amount": final_amount,
+        "package_id": package_id,
+        "package_label": claim.get("package_label"),
+        "zenime_code": zenime_code,
+        "qr_image": qr_image,
+        "checkout_url": None,
+        "status": "pending",
+        "created_at": time.time(),
+        "expires_at": claim.get("expires_at"),
+    }
+    if is_coin:
+        result["coin_amount"] = claim.get("coin_amount") or 0
+    return result
