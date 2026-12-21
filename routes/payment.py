@@ -96,10 +96,20 @@ METHOD_TOGGLE = {
 }
 
 
+def _maintenance_codes() -> list[str]:
+    return [
+        m["code"] for m in PAYMENT_METHODS
+        if m["code"] in METHOD_TOGGLE
+        and remote_config.is_payment_maintenance(METHOD_TOGGLE[m["code"]])
+    ]
+
+
 def _enabled_methods() -> list[dict]:
+    maintenance = set(_maintenance_codes())
     return [
         m for m in PAYMENT_METHODS
-        if remote_config.is_payment_enabled(METHOD_TOGGLE.get(m["code"], "auto"))
+        if m["code"] not in maintenance
+        and remote_config.is_payment_enabled(METHOD_TOGGLE.get(m["code"], "auto"))
         and (m["code"] not in HIDDEN_UNLESS_FLAG
              or current_app.config.get(HIDDEN_UNLESS_FLAG[m["code"]]))
     ]
@@ -116,6 +126,15 @@ def _route_gateway(method: str) -> str:
         if target:
             return target
     return method
+
+
+def _method_maintenance_response():
+    return jsonify({
+        "ok": False,
+        "field": "method",
+        "code": "payment_maintenance",
+        "message": "Metode QRIS ini sedang maintenance. Pilih metode QRIS lain.",
+    }), 403
 
 
 def _method_disabled_response():
@@ -204,7 +223,7 @@ def list_coin_packages():
 
 @payment_bp.route("/api/payment-methods", methods=["GET"])
 def list_payment_methods():
-    response = jsonify({"ok": True, "methods": _enabled_methods()})
+    response = jsonify({"ok": True, "methods": _enabled_methods(), "maintenance": _maintenance_codes()})
     response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -246,6 +265,9 @@ def create_payment():
 
     if not remote_config.is_payment_enabled(METHOD_TOGGLE.get(method, "auto")):
         return _method_disabled_response()
+
+    if method in _maintenance_codes():
+        return _method_maintenance_response()
 
     try:
         invoice = edge.create_invoice(zenime_code, package_id, method)
@@ -370,6 +392,9 @@ def create_coin_payment():
 
     if not remote_config.is_payment_enabled(METHOD_TOGGLE.get(method, "auto")):
         return _method_disabled_response()
+
+    if method in _maintenance_codes():
+        return _method_maintenance_response()
 
     try:
         invoice = edge.create_coin_invoice(zenime_code, package_id, method)

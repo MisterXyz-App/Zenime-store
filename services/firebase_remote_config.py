@@ -127,6 +127,23 @@ def is_payment_enabled(kind: str) -> bool:
     return str(raw).strip().lower() not in ("false", "0", "no", "off")
 
 
+def is_payment_maintenance(kind: str) -> bool:
+    """Saklar maintenance per gateway (Remote Config, Boolean):
+    payment_<kind>_maintenance, mis. payment_aulaa_maintenance.
+
+    Beda dengan payment_<kind>_enabled: metode yang maintenance cuma
+    disembunyikan dari pilihan (app baru menandainya "Maintenance"), tapi
+    payment_options()["aulaa"] tetap ikut saklar enabled -- jadi app versi lama
+    yang tombol QRIS-nya bergantung ke "aulaa" tidak ikut mati (request-nya
+    dialihkan lewat QRIS_GATEWAY). Fail-open: tidak ada / gagal fetch = tidak
+    maintenance; hanya nilai true/1/yes/on yang menyalakan.
+    """
+    raw = _get_entries().get(f"payment_{kind}_maintenance")
+    if raw is None:
+        return False
+    return str(raw).strip().lower() in ("true", "1", "yes", "on")
+
+
 def payment_options() -> dict:
     aulaa = is_payment_enabled("aulaa")
     dayy = is_payment_enabled("dayy")
