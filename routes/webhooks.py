@@ -224,3 +224,29 @@ def klikqris_webhook():
 def buatqris_verify():
     from flask import Response
     return Response("", mimetype="text/plain")
+
+
+@webhook_bp.route("/webhooks/buatqris", methods=["POST"])
+def buatqris_webhook():
+    import hmac, hashlib, os
+    from flask import request, jsonify
+
+    secret = os.environ.get("BUATQRIS_SIGNING_SECRET", "")
+    body = request.get_data()
+    calc = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    sig = request.headers.get("X-BuatQris-Signature", "")
+
+    if not secret or not hmac.compare_digest(calc, sig):
+        return jsonify(ok=False, error="invalid signature"), 401
+
+    data = request.get_json(silent=True) or {}
+    event = data.get("event")
+
+    if event == "payment.success":
+        # TODO: cocokkan transaction_id & total_amount, kreditkan (idempotent)
+        pass
+    elif event in ("payment.expired", "payment.failed"):
+        # TODO: tandai tagihan gagal/expired
+        pass
+
+    return jsonify(ok=True), 200
