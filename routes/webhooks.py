@@ -220,7 +220,7 @@ def klikqris_webhook():
     return jsonify(ok=True), 200
 
 
-@webhook_bp.route("/buatqris-verify-e6b9457191008b7b24268e5e3f2d15bf.txt")
+@webhook_bp.route("/buatqris-verify-500dd44cd1313b3d485e9668aa05ffd1.txt")
 def buatqris_verify():
     from flask import Response
     return Response("", mimetype="text/plain")
