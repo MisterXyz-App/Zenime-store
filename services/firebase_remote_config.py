@@ -106,6 +106,7 @@ _PAYMENT_PARAMS = {
     "aulaa": ("PAYMENT_AULAA_PARAM_NAME", "payment_aulaa_enabled"),
     "dayy": ("PAYMENT_DAYY_PARAM_NAME", "payment_dayy_enabled"),
     "buatqris": ("PAYMENT_BUATQRIS_PARAM_NAME", "payment_buatqris_enabled"),
+    "klikqris": ("PAYMENT_KLIKQRIS_PARAM_NAME", "payment_klikqris_enabled"),
 }
 
 
@@ -116,7 +117,7 @@ def is_payment_enabled(kind: str) -> bool:
     -> dianggap AKTIF. Cuma nilai eksplisit false/0/no/off yang mematikan.
     "aulaa" & "dayy" otomatis ikut mati kalau "auto" (saklar utama) mati.
     """
-    if kind in ("aulaa", "dayy", "buatqris") and not is_payment_enabled("auto"):
+    if kind in ("aulaa", "dayy", "buatqris", "klikqris") and not is_payment_enabled("auto"):
         return False
     key, default = _PAYMENT_PARAMS.get(kind, _PAYMENT_PARAMS["auto"])
     param_name = current_app.config.get(key, default)
@@ -130,11 +131,13 @@ def payment_options() -> dict:
     aulaa = is_payment_enabled("aulaa")
     dayy = is_payment_enabled("dayy")
     buatqris = is_payment_enabled("buatqris") and bool(current_app.config.get("BUATQRIS_SHOW"))
+    klikqris = is_payment_enabled("klikqris") and bool(current_app.config.get("KLIKQRIS_SHOW"))
     return {
         # "auto" = ada minimal satu gateway QRIS otomatis yang hidup
-        "auto": aulaa or dayy or buatqris,
+        "auto": aulaa or dayy or buatqris or klikqris,
         "manual": is_payment_enabled("manual"),
         "aulaa": aulaa,
         "dayy": dayy,
         "buatqris": buatqris,
+        "klikqris": klikqris,
     }

@@ -198,24 +198,65 @@ def dayy_webhook():
     return jsonify({"received": True})
 
 
+# ---------------------------------------------------------------------------
+# KlikQRIS Pulse
+#
+# Signature di body = hmac_sha256(id_merchant|order_id|int(total_amount),
+# api_key). order_id = merchant_ref klaim, jadi pakai _resolve_product_type
+# yang sama dengan Aulaa.
+# ---------------------------------------------------------------------------
+
 @webhook_bp.route("/webhooks/klikqris", methods=["POST"])
 def klikqris_webhook():
-    import hmac, hashlib, os
-    from flask import request, jsonify
+    from services import klikqris
+
+    if not klikqris.is_configured():
+        return jsonify(ok=False, error="klikqris belum dikonfigurasi"), 401
 
     data = request.get_json(silent=True) or {}
-    api_key = os.environ.get("KLIKQRIS_API_KEY", "")
-    id_merchant = os.environ.get("KLIKQRIS_ID_MERCHANT", "178535064613")
-
-    msg = f"{id_merchant}|{data.get('order_id', '')}|{int(data.get('total_amount', 0) or 0)}"
-    expected = hmac.new(api_key.encode(), msg.encode(), hashlib.sha256).hexdigest()
-
-    if not hmac.compare_digest(expected, str(data.get("signature", ""))):
+    order_id = str(data.get("order_id") or "").strip()
+    expected = klikqris.expected_signature(order_id, data.get("total_amount"))
+    if not order_id or not hmac.compare_digest(expected, str(data.get("signature", ""))):
         return jsonify(ok=False, error="invalid signature"), 401
 
-    if data.get("status") == "PAID":
-        # TODO: kreditkan Premium/ZCoin (cek order_id & amount, idempotent)
-        pass
+    logger.info("klikqris webhook diterima: %s", data)
+    status_text = str(data.get("status") or "").strip().upper()
+
+    try:
+        product_type = _resolve_product_type(order_id)
+    except edge.UpstreamError as exc:
+        return jsonify(ok=False, error=str(exc)), 500
+
+    if not product_type:
+        # Bukan klaim dari store ini (mis. transaksi tes manual) -- balas 200 biar gak di-retry.
+        logger.info("order_id KlikQRIS tidak dikenal: %s", order_id)
+        return jsonify(ok=True, ignored="unknown order_id")
+
+    table = _TABLE_BY_PRODUCT_TYPE.get(product_type, "premium_claims")
+
+    try:
+        if status_text == "PAID":
+            claim = edge.rest_select_one(table, {"merchant_ref": order_id}, select="id,amount")
+            claim_amount = int((claim or {}).get("amount") or 0)
+            paid_total = int(data.get("total_amount") or 0)
+            paid_base = int(data.get("amount") or 0)
+            if claim_amount not in (paid_total, paid_base):
+                logger.error(
+                    "nominal KlikQRIS tidak cocok order=%s klaim=%s total=%s amount=%s",
+                    order_id, claim_amount, paid_total, paid_base,
+                )
+                return jsonify(ok=False, error="amount mismatch"), 400
+
+            # Idempotent di sisi RPC -- aman kalau KlikQRIS kirim ulang.
+            rpc_name = _PAID_RPC_BY_PRODUCT_TYPE.get(product_type, "mark_premium_claim_paid")
+            trx_id = str(data.get("reference_no") or order_id)
+            edge.rest_rpc(rpc_name, _paid_payload(product_type, order_id, trx_id))
+
+        elif status_text in ("EXPIRED", "FAILED"):
+            edge.rest_update(table, {"merchant_ref": order_id, "status": "pending"}, {"status": "expired"})
+
+    except edge.UpstreamError as exc:
+        return jsonify(ok=False, error=str(exc)), 500
 
     return jsonify(ok=True), 200
 

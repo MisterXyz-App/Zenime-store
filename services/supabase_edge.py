@@ -324,6 +324,10 @@ def create_invoice(zenime_code: str, package_id: str, method: str = "QRIS") -> d
     if method == "QRIS_BUATQRIS":
         return create_buatqris_invoice(zenime_code, package_id, "premium")
 
+    # Method "QRIS_KLIKQRIS" -> KlikQRIS Pulse (dipanggil langsung dari Flask).
+    if method == "QRIS_KLIKQRIS":
+        return create_klikqris_invoice(zenime_code, package_id, "premium")
+
     # Method "QRIS_DAYY" -> paygate pribadi (Edge Function dayy-create-invoice).
     if method == "QRIS_DAYY":
         payload = {"zenime_code": zenime_code, "package_id": package_id}
@@ -389,6 +393,9 @@ def create_coin_invoice(zenime_code: str, package_id: str, method: str = "QRIS")
 
     if method == "QRIS_BUATQRIS":
         return create_buatqris_invoice(zenime_code, package_id, "coin")
+
+    if method == "QRIS_KLIKQRIS":
+        return create_klikqris_invoice(zenime_code, package_id, "coin")
 
     if method == "QRIS_DAYY":
         payload = {"zenime_code": zenime_code, "package_id": package_id, "product_type": "coin"}
@@ -795,6 +802,62 @@ def create_buatqris_invoice(zenime_code: str, package_id: str, product_type: str
 
     # Sama kayak QRIS Dayy: coba simpan nominal akhir (termasuk kode unik);
     # kalau kolom amount menolak, simpan tanpa amount.
+    try:
+        rest_update(table, {"id": claim_id}, {**base, "amount": final_amount})
+    except UpstreamError:
+        rest_update(table, {"id": claim_id}, base)
+
+    result = {
+        "reference_id": claim_id,
+        "amount": final_amount,
+        "package_id": package_id,
+        "package_label": claim.get("package_label"),
+        "zenime_code": zenime_code,
+        "qr_image": qr_image,
+        "checkout_url": None,
+        "status": "pending",
+        "created_at": time.time(),
+        "expires_at": claim.get("expires_at"),
+    }
+    if is_coin:
+        result["coin_amount"] = claim.get("coin_amount") or 0
+    return result
+
+
+# ---------------------------------------------------------------------------
+# KlikQRIS Pulse -- pola sama dengan BuatQris. order_id KlikQRIS =
+# merchant_ref klaim, jadi webhook (routes/webhooks.py klikqris_webhook)
+# cari klaim lewat merchant_ref seperti Aulaa.
+# ---------------------------------------------------------------------------
+
+def create_klikqris_invoice(zenime_code: str, package_id: str, product_type: str = "premium") -> dict:
+    from services import klikqris  # import lokal biar gak circular
+
+    is_coin = product_type == "coin"
+    rpc_name = "create_coin_claim" if is_coin else "create_premium_claim"
+    table = "coin_claims" if is_coin else "premium_claims"
+
+    rows = rest_rpc_rows(rpc_name, {"p_zenime_code": zenime_code, "p_package_id": package_id})
+    if not rows:
+        raise UpstreamError(f"RPC {rpc_name} tidak mengembalikan klaim")
+    claim = rows[0]
+    claim_id = claim.get("claim_id")
+    merchant_ref = str(claim.get("merchant_ref") or claim_id)
+
+    try:
+        tx = klikqris.create_transaction(
+            merchant_ref, int(claim["amount"]), f"Zenime {claim.get('package_label') or ''}".strip()
+        )
+    except klikqris.KlikQrisError as exc:
+        try:
+            rest_update(table, {"id": claim_id}, {"status": "failed"})
+        except UpstreamError:
+            pass
+        raise UpstreamError(str(exc)) from exc
+
+    final_amount = int(tx.get("total_amount") or claim["amount"])
+    qr_image = tx.get("qris_url")
+    base = {"qr": qr_image, "trx_id": str(tx.get("reference_no") or merchant_ref)}
     try:
         rest_update(table, {"id": claim_id}, {**base, "amount": final_amount})
     except UpstreamError:

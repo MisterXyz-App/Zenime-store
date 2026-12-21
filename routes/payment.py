@@ -80,17 +80,19 @@ def _is_allowed_image(raw: bytes) -> bool:
 PAYMENT_METHODS = [
     {"code": "QRIS_AULAA", "label": "QRIS", "group": "QRIS", "note": "Powered by Aulaa"},
     {"code": "QRIS_BUATQRIS", "label": "QRIS BuatQris", "group": "QRIS", "note": "Powered by BuatQris"},
+    {"code": "QRIS_KLIKQRIS", "label": "QRIS KlikQRIS", "group": "QRIS", "note": "Powered by KlikQRIS"},
 ]
 
 # Metode yang disembunyikan dari daftar storefront sampai env BUATQRIS_SHOW=1,
 # tapi tetap diterima /payment/create (buat tes lewat request langsung).
-HIDDEN_UNLESS_FLAG = {"QRIS_BUATQRIS": "BUATQRIS_SHOW"}
+HIDDEN_UNLESS_FLAG = {"QRIS_BUATQRIS": "BUATQRIS_SHOW", "QRIS_KLIKQRIS": "KLIKQRIS_SHOW"}
 
 # Saklar Remote Config per metode (lihat services/firebase_remote_config.py).
 METHOD_TOGGLE = {
     "QRIS_AULAA": "aulaa",
     "QRIS_DAYY": "dayy",
     "QRIS_BUATQRIS": "buatqris",
+    "QRIS_KLIKQRIS": "klikqris",
 }
 
 
@@ -104,11 +106,15 @@ def _enabled_methods() -> list[dict]:
 
 
 def _route_gateway(method: str) -> str:
-    """Kalau env QRIS_GATEWAY=buatqris, semua request QRIS Aulaa (termasuk dari
-    app yang kodenya masih kirim QRIS_AULAA) dialihkan ke BuatQris -- tanpa
-    perlu update app. Kosong/aulaa = perilaku lama."""
-    if method == "QRIS_AULAA" and current_app.config.get("QRIS_GATEWAY") == "buatqris":
-        return "QRIS_BUATQRIS"
+    """Env QRIS_GATEWAY mengalihkan semua request QRIS Aulaa (termasuk dari app
+    yang kodenya masih kirim QRIS_AULAA) ke gateway lain -- tanpa update app.
+      buatqris -> BuatQris, klikqris -> KlikQRIS, kosong/aulaa -> Aulaa."""
+    if method == "QRIS_AULAA":
+        target = {"buatqris": "QRIS_BUATQRIS", "klikqris": "QRIS_KLIKQRIS"}.get(
+            current_app.config.get("QRIS_GATEWAY", "")
+        )
+        if target:
+            return target
     return method
 
 

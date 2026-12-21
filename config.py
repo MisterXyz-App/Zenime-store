@@ -141,6 +141,18 @@ class Config:
     # perlu di-update). Kosong / "aulaa" = pakai Aulaa seperti biasa.
     QRIS_GATEWAY = os.environ.get("QRIS_GATEWAY", "").strip().lower()
 
+    # --- KlikQRIS Pulse ------------------------------------------------------
+    # Sandbox: https://klikqris.com/api/pulse/sandbox . Ganti ke base URL Live
+    # (lihat Dokumentasi API saat mode Live) + API key Live kalau sudah aktif.
+    KLIKQRIS_API_URL = os.environ.get("KLIKQRIS_API_URL", "https://klikqris.com/api/pulse/sandbox")
+    KLIKQRIS_API_KEY = os.environ.get("KLIKQRIS_API_KEY", "")
+    KLIKQRIS_ID_MERCHANT = os.environ.get("KLIKQRIS_ID_MERCHANT", "")
+    KLIKQRIS_CALLBACK_URL = os.environ.get(
+        "KLIKQRIS_CALLBACK_URL", "https://www.zenime.biz.id/webhooks/klikqris"
+    )
+    # 1 = metode "QRIS KlikQRIS" muncul di storefront. 0/kosong = tersembunyi.
+    KLIKQRIS_SHOW = _require_bool(os.environ.get("KLIKQRIS_SHOW"), default=False)
+
     # --- HTTP client ke Edge Function ---------------------------------------
     EDGE_FUNCTION_TIMEOUT_SECONDS = float(os.environ.get("EDGE_FUNCTION_TIMEOUT_SECONDS", "12"))
 
@@ -214,6 +226,7 @@ class Config:
     PAYMENT_AULAA_PARAM_NAME = os.environ.get("PAYMENT_AULAA_PARAM_NAME", "payment_aulaa_enabled")
     PAYMENT_DAYY_PARAM_NAME = os.environ.get("PAYMENT_DAYY_PARAM_NAME", "payment_dayy_enabled")
     PAYMENT_BUATQRIS_PARAM_NAME = os.environ.get("PAYMENT_BUATQRIS_PARAM_NAME", "payment_buatqris_enabled")
+    PAYMENT_KLIKQRIS_PARAM_NAME = os.environ.get("PAYMENT_KLIKQRIS_PARAM_NAME", "payment_klikqris_enabled")
 
     # Berapa detik hasil fetch Remote Config disimpan di memory sebelum
     # fetch ulang -- biar gak nembak Firebase di setiap request. Karena
