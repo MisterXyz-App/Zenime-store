@@ -261,7 +261,10 @@ def create_payment():
             "message": "Pilih metode pembayaran yang tersedia.",
         }), 400
 
-    method = _route_gateway(method)
+    # App versi baru mengirim "gateway" (pilihan user) -> hormati pilihannya.
+    # Request lama / web (tanpa "gateway") tetap dialihkan lewat env QRIS_GATEWAY.
+    if not str(body.get("gateway", "")).strip():
+        method = _route_gateway(method)
 
     if not remote_config.is_payment_enabled(METHOD_TOGGLE.get(method, "auto")):
         return _method_disabled_response()
@@ -388,7 +391,10 @@ def create_coin_payment():
             "message": "Pilih metode pembayaran yang tersedia.",
         }), 400
 
-    method = _route_gateway(method)
+    # App versi baru mengirim "gateway" (pilihan user) -> hormati pilihannya.
+    # Request lama / web (tanpa "gateway") tetap dialihkan lewat env QRIS_GATEWAY.
+    if not str(body.get("gateway", "")).strip():
+        method = _route_gateway(method)
 
     if not remote_config.is_payment_enabled(METHOD_TOGGLE.get(method, "auto")):
         return _method_disabled_response()
